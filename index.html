@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>CRYPTO ARCADE · COMP6013 Week 4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0b16; --bg2:#141426; --panel:#1b1b30; --panel2:#242440;
+  --edge:#3a3a5c; --edgehi:#5b5b88;
+  --paper:#eceadb; --dim:#a6a4c8; --dim2:#6f6d99;
+  --green:#37f07a; --cyan:#36d8e6; --magenta:#ff4d9d; --amber:#ffd23f;
+  --red:#ff5252; --purple:#9d6bff; --blue:#5b8cff;
+  --pix:'Press Start 2P', monospace;
+  --term:'VT323', monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--paper); font-family:var(--term); font-size:21px; line-height:1.35;
+  -webkit-font-smoothing:none; image-rendering:pixelated;
+  overflow-x:hidden;
+  background-image:
+    radial-gradient(1100px 620px at 80% -12%, rgba(157,107,255,.16), transparent 60%),
+    radial-gradient(820px 500px at 5% 108%, rgba(54,216,230,.10), transparent 60%);
+  background-attachment:fixed;
+}
+/* CRT scanline + vignette overlay */
+body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:9999;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0, rgba(0,0,0,.16) 1px, transparent 1px, transparent 3px);
+  mix-blend-mode:multiply;
+}
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:9998;
+  box-shadow:inset 0 0 180px 40px rgba(0,0,0,.55);
+}
+@media (prefers-reduced-motion:reduce){ *{animation:none!important; transition:none!important} }
+
+h1,h2,h3,.pix{font-family:var(--pix); font-weight:400; line-height:1.5; letter-spacing:.5px}
+::selection{background:var(--magenta); color:#000}
+button{font-family:var(--pix); cursor:pointer}
+img{image-rendering:pixelated}
+
+/* pixel button */
+.btn{
+  font-family:var(--pix); font-size:12px; color:#08110a; background:var(--green);
+  border:0; padding:14px 18px; position:relative; text-transform:uppercase;
+  box-shadow:4px 4px 0 #0a3a1e; transition:transform .05s, box-shadow .05s;
+}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:translate(4px,4px); box-shadow:0 0 0 #0a3a1e}
+.btn.cyan{background:var(--cyan); box-shadow:4px 4px 0 #0a4a52; color:#04181a}
+.btn.mag{background:var(--magenta); box-shadow:4px 4px 0 #5a1440; color:#fff}
+.btn.amber{background:var(--amber); box-shadow:4px 4px 0 #6a5410; color:#1a1400}
+.btn.ghost{background:transparent; color:var(--paper); box-shadow:0 0 0 3px var(--edge) inset; }
+.btn.ghost:active{transform:translate(2px,2px)}
+.btn:disabled{background:var(--panel2); color:var(--dim2); box-shadow:4px 4px 0 #000; cursor:not-allowed}
+.btn:focus-visible{outline:3px solid var(--amber); outline-offset:3px}
+
+/* pixel panel */
+.panel{background:var(--panel); border:3px solid var(--edge); box-shadow:6px 6px 0 rgba(0,0,0,.5); position:relative}
+.panel.hi{border-color:var(--edgehi)}
+
+/* ---------- boot / title ---------- */
+#boot{position:fixed; inset:0; z-index:200; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px}
+#boot .logo{font-family:var(--pix); font-size:min(8.4vw,52px); line-height:1.35; margin-bottom:6px}
+#boot .logo .k{color:var(--green)} #boot .logo .a{color:var(--magenta)}
+#boot .sub{font-size:26px; color:var(--cyan); margin:10px 0 30px; letter-spacing:1px}
+#boot .press{font-family:var(--pix); font-size:15px; color:var(--amber); animation:blink 1s steps(1) infinite}
+#boot .coin{margin-top:26px; font-size:20px; color:var(--dim)}
+#boot .credit{position:absolute; bottom:20px; font-size:19px; color:var(--dim2); padding:0 16px}
+@keyframes blink{50%{opacity:0}}
+.pixshield{width:96px;height:104px;margin-bottom:18px; filter:drop-shadow(0 6px 0 rgba(0,0,0,.5))}
+
+/* ---------- top HUD ---------- */
+#hud{position:sticky; top:0; z-index:80; display:none; align-items:center; gap:14px;
+  padding:10px 16px; background:rgba(11,11,22,.94); border-bottom:3px solid var(--edge); backdrop-filter:blur(3px)}
+#hud .home{font-family:var(--pix); font-size:11px; color:var(--green); background:none; border:0; padding:6px}
+#hud .title{font-family:var(--pix); font-size:11px; color:var(--paper); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#hud .stat{font-family:var(--pix); font-size:11px; color:var(--amber)}
+#hud .stat b{color:var(--cyan)}
+#sound{font-family:var(--pix); font-size:10px; background:none; border:3px solid var(--edge); color:var(--dim); padding:6px 8px}
+#sound.on{color:var(--green); border-color:var(--green)}
+
+/* ---------- stage select ---------- */
+#view{max-width:1000px; margin:0 auto; padding:22px 18px 90px}
+.selhdr{text-align:center; margin:20px 0 26px}
+.selhdr h2{font-size:min(6vw,26px); color:var(--paper)}
+.selhdr p{color:var(--dim); font-size:22px; margin:10px 0 0}
+.stagegrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:18px}
+.stagetile{background:var(--panel); border:3px solid var(--edge); box-shadow:6px 6px 0 rgba(0,0,0,.5);
+  padding:16px; cursor:pointer; transition:transform .06s; text-align:left; color:var(--paper); position:relative; overflow:hidden}
+.stagetile:hover{transform:translate(-2px,-2px); box-shadow:8px 8px 0 rgba(0,0,0,.5); border-color:var(--edgehi)}
+.stagetile:active{transform:translate(2px,2px); box-shadow:2px 2px 0 rgba(0,0,0,.5)}
+.stagetile .no{font-family:var(--pix); font-size:11px; color:var(--dim2)}
+.stagetile .ic{font-size:52px; line-height:1; margin:10px 0; display:block}
+.stagetile .nm{font-family:var(--pix); font-size:12px; line-height:1.5; color:var(--cyan); min-height:48px}
+.stagetile .tag{font-size:19px; color:var(--dim); margin-top:8px}
+.stagetile .kind{position:absolute; top:12px; right:12px; font-family:var(--pix); font-size:8px; padding:4px 6px; color:#000}
+.kind.game{background:var(--magenta); color:#fff}
+.kind.play{background:var(--amber)}
+.stagetile.clear{border-color:var(--green)}
+.stagetile.clear::after{content:"CLEAR"; position:absolute; bottom:10px; right:12px; font-family:var(--pix); font-size:9px; color:var(--green)}
+
+/* ---------- stage view ---------- */
+.stage-wrap{animation:pop .18s steps(3) both}
+@keyframes pop{from{opacity:0; transform:scale(.98)}to{opacity:1; transform:none}}
+.stage-head{border:3px solid var(--edge); background:var(--panel); box-shadow:6px 6px 0 rgba(0,0,0,.5); padding:16px 18px; margin-bottom:18px}
+.stage-head .no{font-family:var(--pix); font-size:11px; color:var(--magenta)}
+.stage-head h2{font-family:var(--pix); font-size:min(5.4vw,20px); color:var(--paper); margin:10px 0 0; line-height:1.5}
+.stage-head p{color:var(--dim); margin:12px 0 0; font-size:22px}
+
+.sect{margin:18px 0}
+.sect-lbl{font-family:var(--pix); font-size:11px; color:var(--amber); margin-bottom:12px; display:flex; align-items:center; gap:10px}
+.sect-lbl::before{content:"▶"; color:var(--green)}
+
+.notes{background:var(--panel); border:3px solid var(--edge); box-shadow:6px 6px 0 rgba(0,0,0,.5); padding:6px 18px}
+.notes .row{display:flex; gap:12px; padding:12px 0; border-bottom:2px dashed var(--edge); font-size:21px}
+.notes .row:last-child{border-bottom:0}
+.notes .row .k{font-family:var(--pix); font-size:10px; color:var(--cyan); min-width:120px; line-height:1.6; flex:0 0 auto}
+.notes .row .v{color:var(--paper)}
+.notes .row .v b{color:var(--amber)}
+
+.exam{background:#241422; border:3px solid var(--magenta); box-shadow:6px 6px 0 rgba(0,0,0,.5); padding:14px 18px; margin:18px 0}
+.exam .h{font-family:var(--pix); font-size:11px; color:var(--magenta); margin-bottom:8px}
+.exam ul{margin:0; padding-left:22px} .exam li{margin:6px 0; font-size:21px}
+.exam li b{color:var(--amber)}
+
+/* game frame */
+.gameframe{background:#05050c; border:3px solid var(--edgehi); box-shadow:6px 6px 0 rgba(0,0,0,.6), 0 0 0 6px var(--bg2); padding:12px; position:relative}
+.gameframe .marquee{font-family:var(--pix); font-size:11px; color:var(--green); text-align:center; padding:6px 0 12px; text-transform:uppercase; letter-spacing:1px}
+canvas{display:block; width:100%; height:auto; image-rendering:pixelated; background:#05050c; touch-action:none}
+.ghud{display:flex; justify-content:space-between; font-family:var(--pix); font-size:11px; color:var(--amber); padding:4px 4px 12px}
+.ghud b{color:var(--cyan)}
+
+/* touch controls */
+.touch{display:none; justify-content:center; gap:20px; margin-top:12px; align-items:center; user-select:none}
+.dpad{display:grid; grid-template-columns:repeat(3,54px); grid-template-rows:repeat(3,54px); gap:4px}
+.tb{font-family:var(--pix); font-size:14px; background:var(--panel2); color:var(--paper); border:3px solid var(--edge); box-shadow:3px 3px 0 #000; display:flex; align-items:center; justify-content:center}
+.tb:active{transform:translate(3px,3px); box-shadow:0 0 0}
+.tb.fire{width:88px; height:88px; background:var(--magenta); color:#fff; border-color:#5a1440; border-radius:50%}
+@media (hover:none) and (pointer:coarse){ .touch.on{display:flex} }
+
+/* arcade buttons row (dispatch etc.) */
+.choices{display:grid; gap:12px}
+.optbtn{font-family:var(--pix); font-size:12px; text-align:left; padding:14px; background:var(--panel2); color:var(--paper);
+  border:3px solid var(--edge); box-shadow:4px 4px 0 #000; transition:transform .05s; line-height:1.5}
+.optbtn:hover{border-color:var(--edgehi)}
+.optbtn:active{transform:translate(2px,2px); box-shadow:2px 2px 0 #000}
+.optbtn.right{background:#123a20; border-color:var(--green); color:var(--green)}
+.optbtn.wrong{background:#3a1420; border-color:var(--red); color:var(--red)}
+.optbtn:disabled{cursor:default}
+
+.fb{font-family:var(--term); font-size:21px; padding:14px; border:3px solid var(--edge); background:var(--panel); margin-top:12px; display:none}
+.fb.show{display:block; animation:pop .15s steps(2) both}
+.fb.good{border-color:var(--green)} .fb.bad{border-color:var(--red)}
+.fb .t{font-family:var(--pix); font-size:11px} .fb.good .t{color:var(--green)} .fb.bad .t{color:var(--red)}
+
+/* clear banner */
+.clearbanner{display:none; text-align:center; padding:24px; border:3px solid var(--green); background:#0c2a18; box-shadow:6px 6px 0 rgba(0,0,0,.5); margin-top:18px}
+.clearbanner.show{display:block; animation:pop .2s steps(3) both}
+.clearbanner .big{font-family:var(--pix); font-size:min(6vw,22px); color:var(--green)}
+.clearbanner .sc{font-family:var(--pix); font-size:12px; color:var(--amber); margin-top:14px}
+
+.pager{display:flex; justify-content:space-between; gap:12px; margin-top:26px; padding-top:20px; border-top:3px solid var(--edge)}
+
+/* misc pixel bits */
+.blink{animation:blink 1s steps(1) infinite}
+.tag-inline{font-family:var(--pix); font-size:9px; padding:3px 6px; background:var(--panel2); color:var(--cyan); border:2px solid var(--edge)}
+.hpixel{display:inline-block; width:14px; height:14px; background:var(--green); box-shadow:0 0 0 2px #0a3a1e}
+.center{text-align:center}
+.mut{color:var(--dim)}
+
+@media (max-width:640px){
+  body{font-size:19px}
+  .notes .row{flex-direction:column; gap:4px}
+  .notes .row .k{min-width:0}
+  #view{padding:16px 12px 80px}
+}
+</style>
+</head>
+<body>
+
+<!-- BOOT / TITLE -->
+<div id="boot">
+  <svg class="pixshield" viewBox="0 0 24 26" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+    <path d="M12 0 L23 4 L23 13 Q23 22 12 26 Q1 22 1 13 L1 4 Z" fill="#37f07a"/>
+    <path d="M12 3 L20 6 L20 13 Q20 19 12 22 Q4 19 4 13 L4 6 Z" fill="#0b0b16"/>
+    <rect x="11" y="8" width="2" height="7" fill="#37f07a"/><rect x="9" y="10" width="6" height="2" fill="#37f07a"/>
+    <rect x="10" y="15" width="4" height="3" fill="#ffd23f"/>
+  </svg>
+  <div class="logo"><span class="k">CRYPTO</span> <span class="a">ARCADE</span></div>
+  <div class="sub">ASYMMETRIC KEY CRYPTOGRAPHY · WK 4</div>
+  <div class="press">PRESS START</div>
+  <div class="coin">▶ 8 stages · learn by playing ◀</div>
+  <div class="credit">COMP6013 · based on Security+ Guide to Network Security Fundamentals, 4th ed., Ch.11</div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <button class="home" id="homeBtn">◄ MAP</button>
+  <span class="title" id="hudTitle">STAGE SELECT</span>
+  <span class="stat">SCORE <b id="hudScore">0</b></span>
+  <span class="stat">CLEAR <b id="hudClear">0</b>/8</span>
+  <button id="sound">♪ OFF</button>
+</div>
+
+<div id="view"></div>
+<script>
+/* ================= CRYPTO ARCADE — COMP6013 Wk4 ================= */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const REDUCED=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---- tiny chiptune blips (off by default; only on user action) ---- */
+const SFX=(()=>{let ac=null,on=false;
+  const ping=(f,d=0.08,type='square',g=0.05)=>{ if(!on)return; try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),v=ac.createGain();
+    o.type=type;o.frequency.value=f;v.gain.value=g;o.connect(v);v.connect(ac.destination);
+    o.start();v.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);o.stop(ac.currentTime+d);
+  }catch(e){} };
+  return {toggle(){on=!on;return on;},
+    good(){ping(660,.07);setTimeout(()=>ping(880,.09),70);},
+    bad(){ping(160,.16,'sawtooth',.06);},
+    blip(){ping(440,.04,'square',.03);},
+    coin(){ping(988,.05);setTimeout(()=>ping(1319,.09),60);},
+    hit(){ping(220,.1,'triangle',.05);} };
+})();
+
+/* ================= STAGE DATA =================
+   Each stage: id, icon, name, tag, kind(game|play), brief (plain english),
+   notes (field notes rows), exam (must-know bullets), game (mount fn key), checks (arcade Q&A) */
+const STAGES=[
+{
+ id:'why', icon:'🗝️', name:'The Key Courier', tag:'Why one shared key fails', kind:'game', mount:'keyRunner',
+ brief:`Symmetric crypto uses ONE secret key that both sides share. Sounds simple — until you have to <b>get that key to everyone safely</b>. Every pair of people needs their own shared key, and every key has to travel across a network where someone might be listening. Play the courier: deliver the shared key past the sniffers. Watch how fast it stops scaling.`,
+ notes:[
+  ['THE WEAKNESS','Distributing and maintaining a single secret key among many users spread across different places is the core weakness of symmetric algorithms.'],
+  ['IT EXPLODES','Every new person who needs private talks with everyone else multiplies the number of keys. Small teams are fine; big networks drown in keys.'],
+  ['THE FIX AHEAD','Asymmetric (public-key) cryptography removes the courier problem — you publish one key openly and keep one secret. No shared secret needs to travel.'],
+ ],
+ exam:['<b>Symmetric weakness:</b> securely distributing + maintaining a shared secret key among many, geographically spread users.','Asymmetric crypto is the answer, also called <b>public key cryptography</b>.'],
+ checks:[
+  {q:'What is the main weakness of symmetric algorithms this stage shows?',o:['The maths is too slow','Distributing one shared key safely among many users','The key is too short','It cannot encrypt files'],a:1,why:'Distributing and maintaining a single secret key among many, geographically distributed users is the classic symmetric weakness.'},
+ ],
+},
+{
+ id:'pair', icon:'🔐', name:'Lock & Key Lab', tag:'The public / private pair', kind:'play', mount:'pairLab',
+ brief:`Asymmetric crypto gives every person <b>two mathematically related keys</b>: a PUBLIC key they hand out to everyone, and a PRIVATE key they never share. What one key locks, only the other can open. Play with Alice's mailbox below — try every combination and feel which direction actually keeps a secret.`,
+ notes:[
+  ['TWO KEYS','Public key: available to everyone, freely distributed. Private key: known only to the person it belongs to.'],
+  ['RELATED, NOT EQUAL','The two keys are mathematically linked, but you cannot work out the private key from the public one.'],
+  ['BOTH DIRECTIONS','The pair works in both directions: lock with public → open with private (secrecy), OR lock with private → open with public (signatures, next stage).'],
+ ],
+ exam:['<b>Public key</b> = freely distributed to everyone. <b>Private key</b> = known only to its owner.','The keys are <b>mathematically related</b> and work in <b>both directions</b>.'],
+ checks:[
+  {q:'To send Alice a message only she can read, you lock it with…',o:["Alice's private key","Alice's public key","Your private key","A shared secret key"],a:1,why:"Encrypt with the recipient's PUBLIC key; only Alice's matching PRIVATE key can open it."},
+ ],
+},
+{
+ id:'dispatch', icon:'📮', name:'Crypto Dispatch', tag:'Whose key? Which key?', kind:'game', mount:'dispatch',
+ brief:`This is the exam's favourite trap: for any action, <b>whose</b> key and <b>which</b> key (public or private)? You're running the mail room. Orders come in — pick the right key fast, build your combo. Every scenario here comes straight from Table 11-4.`,
+ notes:[
+  ['SEND A SECRET','Encrypt with the RECIPIENT\'s PUBLIC key. Only their private key can open it.'],
+  ['READ A SECRET','Decrypt with YOUR OWN PRIVATE key — the recipient\'s private key reads received messages.'],
+  ['COPY TO YOURSELF','To keep a readable copy, encrypt with your OWN public key, then decrypt later with your own private key.'],
+  ['FORWARD IT ON','To pass a message to Susan, encrypt with SUSAN\'s public key so she can read it with her private key.'],
+ ],
+ exam:['<b>Encrypt</b> → recipient\'s <b>public</b> key. <b>Decrypt received</b> → your own <b>private</b> key.','<b>Sign</b> → your own <b>private</b> key. <b>Verify a signature</b> → the sender\'s <b>public</b> key.'],
+ checks:[
+  {q:'Bob wants to send an encrypted message TO Alice. Which key?',o:["Alice's public key","Alice's private key","Bob's public key","Bob's private key"],a:0,why:"When sending an encrypted message you use the RECIPIENT'S key — Alice's public key."},
+ ],
+},
+{
+ id:'sign', icon:'✍️', name:'Forgery Defender', tag:'Digital signatures', kind:'game', mount:'forgery', canvas:true,
+ brief:`A digital signature proves WHO sent a message and that <b>nobody changed it</b>. Alice signs by encrypting the message's hash with her PRIVATE key. Anyone can verify with her PUBLIC key — if it checks out, it's really from Alice and untouched. Impostors are flooding the channel with forgeries. Verify with Alice's public key: let the genuine ones through, zap the fakes.`,
+ notes:[
+  ['SIGN','The sender encrypts the message hash with their OWN PRIVATE key. Only they could have made it.'],
+  ['VERIFY','Anyone decrypts that hash with the sender\'s PUBLIC key and compares — because the keys work in both directions.'],
+  ['WHAT IT PROVES','Verifies the sender, proves message integrity, and prevents the sender disowning the message (nonrepudiation).'],
+ ],
+ exam:['Digital signature: <b>sign with your PRIVATE key, verify with your PUBLIC key</b>.','It provides authentication of sender, <b>integrity</b>, and <b>nonrepudiation</b> (sender cannot deny sending).'],
+ checks:[
+  {q:'A digital signature is created by encrypting the message hash with…',o:["the sender's public key","the sender's private key","the receiver's public key","a shared key"],a:1,why:"Sign with your PRIVATE key; verifiers use your PUBLIC key. That is why only you could have produced it."},
+  {q:'Which does a digital signature NOT primarily provide?',o:['Integrity','Nonrepudiation','Confidentiality','Authentication of sender'],a:2,why:'A signature proves sender, integrity and nonrepudiation. It does not hide the message — that is encryption\'s job.'},
+ ],
+},
+{
+ id:'protect', icon:'🛡️', name:'Shield Wall', tag:'What it protects', kind:'play', mount:'shields',
+ brief:`Symmetric crypto is fast but limited. Asymmetric crypto is the all-rounder: it can support <b>every</b> core protection at once. Power up all five shields and see why public-key crypto shows "Yes" across the whole board in Table 11-5.`,
+ notes:[
+  ['FIVE FOR FIVE','Asymmetric cryptography can provide confidentiality, integrity, availability, authenticity AND nonrepudiation.'],
+  ['WHY IT CAN','Encryption gives confidentiality; hashing + signing give integrity and authenticity; signatures give nonrepudiation.'],
+ ],
+ exam:['Per Table 11-5, asymmetric cryptography can provide: <b>Confidentiality, Integrity, Availability, Authenticity, Nonrepudiation</b> — all Yes.'],
+ checks:[
+  {q:'Which protection is UNIQUE to asymmetric crypto (via signatures) versus a plain shared-key cipher?',o:['Confidentiality','Nonrepudiation','Availability','Speed'],a:1,why:'Nonrepudiation comes from digital signatures — only the private-key holder could have signed, so they cannot deny it.'},
+ ],
+},
+{
+ id:'algos', icon:'🧮', name:'Prime Breaker', tag:'RSA · ECC · Quantum · Lattice', kind:'game', mount:'primeBreaker', canvas:true,
+ brief:`RSA's security is a <b>trapdoor</b>: multiplying two big prime numbers is easy, but factoring the result back into those primes is brutally hard. Crack small numbers by hand… then meet a big one and feel exactly why RSA works. Then compare the modern algorithms.`,
+ notes:[
+  ['RSA','Published 1977, patented by MIT 1983. The most common asymmetric algorithm. Uses two large prime numbers.'],
+  ['ECC','Elliptic Curve Cryptography: users share one curve and one point on it. Uses less computing power and SMALLER keys than RSA.'],
+  ['QUANTUM','Quantum cryptography exploits properties of microscopic objects like photons. Does NOT rely on hard maths problems.'],
+  ['LATTICE / NTRU','NTRUEncrypt uses lattice-based crypto (a set of points in space). Faster than RSA/ECC and more resistant to quantum attacks.'],
+ ],
+ exam:['<b>RSA:</b> 1977, MIT patent 1983, most common, uses two large primes.','<b>ECC:</b> shared curve + point; less computing power; smaller keys.','<b>Quantum:</b> uses photons, not hard maths. <b>NTRU/lattice:</b> points in space, faster, quantum-resistant.'],
+ checks:[
+  {q:'RSA gets its strength from…',o:['Photon spin','The difficulty of factoring the product of two large primes','A shared elliptic curve','Points in a lattice'],a:1,why:'RSA uses two large primes; multiplying is easy but factoring the product is hard — the trapdoor you just played.'},
+  {q:'Compared with RSA, ECC generally uses…',o:['Larger keys and more power','Smaller keys and less computing power','No keys at all','Only symmetric keys'],a:1,why:'ECC uses less computing power and smaller key sizes for comparable strength.'},
+  {q:'Which is described as faster than RSA/ECC and more resistant to quantum attacks?',o:['DES','Caesar cipher','NTRUEncrypt (lattice-based)','MD5'],a:2,why:'NTRUEncrypt uses lattice-based cryptography — faster and more quantum-resistant.'},
+ ],
+},
+{
+ id:'soft', icon:'💾', name:'Software Loadout', tag:'PGP · GPG · EFS · BitLocker', kind:'play', mount:'software',
+ brief:`Cryptography protects data that needs protecting — and it can be applied through <b>software</b> or hardware. This stage is the software toolbelt. Match each job to the right tool before the timer runs down.`,
+ notes:[
+  ['PGP / GPG','PGP: widely-used public-key system for files & email on Windows. GPG: runs on Windows, UNIX and Linux. BOTH use asymmetric AND symmetric crypto together.'],
+  ['WINDOWS EFS','Encrypting File System — built into Windows, uses NTFS, tightly integrated; encryption/decryption is transparent to the user via Advanced Attributes.'],
+  ['WHOLE DISK','Whole-disk encryption protects ALL data on a drive. Example: BitLocker.'],
+ ],
+ exam:['<b>PGP</b> = files/email on Windows; <b>GPG</b> = Windows/UNIX/Linux; both use asymmetric + symmetric.','<b>EFS</b> = Windows, NTFS, transparent. <b>BitLocker</b> = whole-disk encryption.'],
+ checks:[
+  {q:'PGP and GPG use…',o:['Only asymmetric crypto','Only symmetric crypto','Both asymmetric AND symmetric crypto','No cryptography'],a:2,why:'Both PGP and GPG combine asymmetric and symmetric cryptography.'},
+  {q:'Which protects ALL data on a hard drive?',o:['EFS','BitLocker whole-disk encryption','PGP','A digital signature'],a:1,why:'Whole-disk encryption (e.g. BitLocker) protects everything on the drive.'},
+ ],
+},
+{
+ id:'hard', icon:'🔩', name:'Hardware Vault', tag:'USB · SED · TPM · HSM', kind:'game', mount:'hardware',
+ brief:`Software crypto can be attacked through its own vulnerabilities — so crypto can be baked into <b>hardware</b> for a higher degree of security. Match each hardware protector to what it actually does. Get the boss facts (TPM & HSM) right — they love these in exams.`,
+ notes:[
+  ['WHY HARDWARE','Software encryption can be attacked by exploiting its vulnerabilities. Hardware crypto is harder to reach and gives a higher degree of security.'],
+  ['USB / SED','Encrypted USB drives: won\'t mount without the password, auto-encrypt everything, tamper-resistant, can be remotely disabled. Self-encrypting drives: authenticate at power-up; on failure can deny access or wipe keys so data is permanently unreadable.'],
+  ['TPM','Trusted Platform Module: a chip on the MOTHERBOARD. Includes a true random number generator. All in hardware (no software attack). Blocks boot if files/data were altered; prompts for a password if the drive is moved to a new computer.'],
+  ['HSM','Hardware Security Module: a secure crypto PROCESSOR with onboard key generation + storage. Accelerates symmetric AND asymmetric encryption. Can serve MANY devices over a LAN.'],
+ ],
+ exam:['<b>TPM</b> = chip on the motherboard, true RNG, blocks boot if data altered, all in hardware.','<b>HSM</b> = secure crypto processor, onboard key gen/storage, serves multiple devices over a LAN.'],
+ checks:[
+  {q:'A chip on the motherboard with a true RNG that stops boot if files were altered is a…',o:['HSM','TPM','USB token','SED'],a:1,why:'That is the Trusted Platform Module (TPM) — motherboard chip, true RNG, boot-integrity check, all in hardware.'},
+  {q:'A secure crypto processor that generates/stores keys and serves many devices over a LAN is a…',o:['TPM','EFS','HSM','BitLocker'],a:2,why:'Hardware Security Module (HSM) — onboard key gen/storage, accelerates sym+asym, serves multiple devices over a LAN.'},
+ ],
+},
+];
+
+/* ================= GAME ENGINE HELPERS ================= */
+const GAMES={};            // mount fns keyed by stage.mount
+let activeGame=null;       // {stop} for teardown
+function stopActive(){ if(activeGame&&activeGame.stop){activeGame.stop();} activeGame=null; }
+
+// pixel-canvas helper: logical WxH, scaled to container width
+function makeCanvas(host, W, H){
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  cv.style.maxWidth=(W* (W>600?1:2))+'px'; cv.style.margin='0 auto';
+  host.appendChild(cv);
+  const ctx=cv.getContext('2d'); ctx.imageSmoothingEnabled=false;
+  return {cv,ctx,W,H};
+}
+function px(ctx,x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(x|0,y|0,w|0,h|0); }
+function ptext(ctx,t,x,y,c,size=8){ ctx.fillStyle=c; ctx.font=size+"px 'Press Start 2P', monospace"; ctx.fillText(t,x,y); }
+
+// input: shared key/touch state per game
+function makeInput(){
+  const st={left:0,right:0,up:0,down:0,fire:0,tapped:null};
+  const kd=e=>{ const k=e.key.toLowerCase();
+    if(['arrowleft','a'].includes(k))st.left=1;
+    if(['arrowright','d'].includes(k))st.right=1;
+    if(['arrowup','w'].includes(k)){st.up=1;e.preventDefault();}
+    if(['arrowdown','s'].includes(k))st.down=1;
+    if([' ','enter'].includes(k)){st.fire=1;e.preventDefault();}
+  };
+  const ku=e=>{ const k=e.key.toLowerCase();
+    if(['arrowleft','a'].includes(k))st.left=0;
+    if(['arrowright','d'].includes(k))st.right=0;
+    if(['arrowup','w'].includes(k))st.up=0;
+    if(['arrowdown','s'].includes(k))st.down=0;
+    if([' ','enter'].includes(k))st.fire=0;
+  };
+  addEventListener('keydown',kd); addEventListener('keyup',ku);
+  st.destroy=()=>{removeEventListener('keydown',kd);removeEventListener('keyup',ku);};
+  return st;
+}
+// wire on-screen touch buttons to an input state
+function wireTouch(root,st,map){ // map: {selector:prop}
+  const handlers=[];
+  Object.entries(map).forEach(([sel,prop])=>{
+    const el=$(sel,root); if(!el)return;
+    const on=e=>{e.preventDefault(); if(prop==='up'||prop==='fire'){st['_'+prop]=1;} st[prop]=1;};
+    const off=e=>{e.preventDefault(); st[prop]=0;};
+    el.addEventListener('touchstart',on,{passive:false}); el.addEventListener('mousedown',on);
+    el.addEventListener('touchend',off,{passive:false}); el.addEventListener('mouseup',off); el.addEventListener('mouseleave',off);
+    handlers.push([el,on,off]);
+  });
+  return ()=>handlers.forEach(([el,on,off])=>{el.removeEventListener('touchstart',on);el.removeEventListener('mousedown',on);el.removeEventListener('touchend',off);el.removeEventListener('mouseup',off);el.removeEventListener('mouseleave',off);});
+}
+
+/* ================= STAGE 1 — KEY RUNNER (Frogger) ================= */
+GAMES.keyRunner=(host,onScore,onClear)=>{
+  host.innerHTML=`<div class="ghud"><span>DELIVERIES <b id="kr-d">0</b>/3</span><span>KEYS NEEDED <b id="kr-k">1</b></span><span>LIVES <b id="kr-l">❤❤❤</b></span></div>
+  <div id="kr-cv"></div>
+  <div class="touch on" id="kr-touch"><div class="dpad">
+    <span></span><button class="tb" data-k="up">▲</button><span></span>
+    <button class="tb" data-k="left">◄</button><span></span><button class="tb" data-k="right">►</button>
+    <span></span><span></span><span></span></div></div>`;
+  const W=384,H=288, {cv,ctx}=makeCanvas($('#kr-cv',host),W,H);
+  const COLS=12, ROWS=9, T=32;
+  const input=makeInput();
+  const detach=wireTouch(host,input,{'[data-k="up"]':'up','[data-k="left"]':'left','[data-k="right"]':'right'});
+  let px_=5, py=ROWS-1, lives=3, deliveries=0, running=true, moveCd=0, hitFlash=0, winFlash=0;
+  const keysNeeded=n=>n*(n-1)/2;   // pairwise shared keys for n people
+  // lanes: rows 1..7 have sniffers; row 0 = partner, row 8 = start
+  let lanes=[];
+  function buildLanes(level){
+    lanes=[];
+    for(let r=1;r<=7;r++){
+      const dir=r%2?1:-1; const speed=(0.5+level*0.18+ (r*0.03))*dir;
+      const count=2+((r+level)%3);
+      const sn=[]; for(let i=0;i<count;i++) sn.push({x:(i*(W/count)+r*13)%W});
+      lanes.push({r,speed,sn});
+    }
+  }
+  buildLanes(1);
+  const setHud=()=>{ $('#kr-d',host).textContent=deliveries; $('#kr-k',host).textContent=keysNeeded(2+deliveries);
+    $('#kr-l',host).textContent='❤❤❤❤❤'.slice(0,lives)||'—'; };
+  setHud();
+  function reset(dead){ px_=5;py=ROWS-1; if(dead){lives--; hitFlash=12; SFX.hit(); if(lives<=0){running=false; onClear&&onClear({score:deliveries*120, msg:deliveries>=3?null:'Out of lives — hit RETRY.'});} } setHud(); }
+  function tryMove(dx,dy){ const nx=Math.max(0,Math.min(COLS-1,px_+dx)); const ny=Math.max(0,Math.min(ROWS-1,py+dy)); px_=nx;py=ny; SFX.blip();
+    if(py===0){ deliveries++; winFlash=18; onScore&&onScore(120); SFX.coin(); if(deliveries>=3){running=false; onClear&&onClear({score:360});} else { buildLanes(deliveries+1); reset(false);} } }
+  function loop(){ if(!running){draw();return;} 
+    moveCd--; 
+    if(moveCd<=0){ let moved=false;
+      if(input.up||input._up){tryMove(0,-1);moved=true;input._up=0;}
+      else if(input.left){tryMove(-1,0);moved=true;}
+      else if(input.right){tryMove(1,0);moved=true;}
+      if(moved)moveCd=6; }
+    // move sniffers, check collide
+    const level=deliveries+1;
+    for(const ln of lanes){ for(const s of ln.sn){ s.x+=ln.speed*2.2; if(s.x>W+20)s.x=-20; if(s.x<-20)s.x=W+20;
+      if(ROWS-1-ln.r===py){ /* player row maps: canvas row for lane r is r (0=top partner) */ }
+    }}
+    // collision: player canvas cell
+    const prx=px_*T, pry=py*T;
+    for(const ln of lanes){ if(ln.r===py){ for(const s of ln.sn){ if(Math.abs(s.x-prx)<26){ reset(true); break; } } } }
+    draw(); if(running||true) requestAnimationFrame(loop);
+  }
+  function draw(){ px(ctx,0,0,W,H,'#05050c');
+    // rows shading
+    for(let r=0;r<ROWS;r++){ px(ctx,0,r*T,W,T, r===0?'#10202a':(r===ROWS-1?'#0c1a12':(r%2?'#0a0a16':'#0c0c1a'))); px(ctx,0,r*T,W,1,'#1c1c30'); }
+    // partner (top)
+    ptext(ctx,'PARTNER',W/2-56,20,'#37f07a',10);
+    px(ctx,W-40,4,26,24,'#37d8e6'); px(ctx,W-36,10,6,6,'#05050c'); px(ctx,W-26,10,6,6,'#05050c');
+    // sniffers
+    for(const ln of lanes){ const y=ln.r*T; for(const s of ln.sn){ const x=s.x;
+      px(ctx,x-12,y+7,24,18,'#ff4d9d'); px(ctx,x-8,y+11,6,6,'#fff'); px(ctx,x+2,y+11,6,6,'#fff'); px(ctx,x-6,y+13,2,2,'#000'); px(ctx,x+4,y+13,2,2,'#000'); ptext(ctx,'EVE',x-11,y+30,'#ffd23f',6);
+    }}
+    // player (courier holding key)
+    const flick=hitFlash>0 && (hitFlash%4<2);
+    if(!flick){ px(ctx,px_*T+8,py*T+6,16,20,'#ffd23f'); px(ctx,px_*T+12,py*T+2,8,6,'#37f07a'); // key glow head
+      px(ctx,px_*T+11,py*T+12,4,10,'#08110a'); }
+    if(hitFlash>0)hitFlash--; if(winFlash>0){winFlash--; ptext(ctx,'DELIVERED!',W/2-72,H/2,'#37f07a',12);} 
+    // start label
+    ptext(ctx,'START',6,H-8,'#3bf07a',8);
+    if(!running){ px(ctx,0,H/2-30,W,60,'rgba(5,5,12,.86)'); const win=deliveries>=3;
+      ptext(ctx,win?'ROUTE CLEARED!':'GAME OVER',W/2-(win?92:76),H/2-4,win?'#37f07a':'#ff5252',14);
+      ptext(ctx,win?('3 keys delivered — but see the count'):'press RETRY below',W/2-118,H/2+18,'#a6a4c8',8); }
+  }
+  loop();
+  return {stop(){running=false; input.destroy&&input.destroy(); detach&&detach();}};
+};
+
+/* ================= STAGE 4 — FORGERY DEFENDER ================= */
+GAMES.forgery=(host,onScore,onClear)=>{
+  host.innerHTML=`<div class="ghud"><span>VERIFIED <b id="fd-s">0</b></span><span>STREAK <b id="fd-k">0</b></span><span>MISSES <b id="fd-m">0</b>/3</span></div>
+  <div id="fd-cv"></div>
+  <div class="touch on" id="fd-touch" style="gap:26px">
+    <button class="tb" data-k="left" style="width:70px;height:60px">◄</button>
+    <button class="tb fire" data-k="fire" style="width:74px;height:74px;font-size:11px">ZAP<br>FORGERY</button>
+    <button class="tb" data-k="right" style="width:70px;height:60px">►</button></div>
+  <p class="mut" style="font-size:19px;margin:10px 2px 0">Genuine mail (green ✓, signed by Alice) → let it LAND. Forgery (pink ✗, bad signature) → ZAP it before it lands. Keyboard: ◄ ► move · SPACE zap.</p>`;
+  const W=384,H=300, {cv,ctx}=makeCanvas($('#fd-cv',host),W,H);
+  const input=makeInput();
+  const detach=wireTouch(host,input,{'[data-k="left"]':'left','[data-k="right"]':'right','[data-k="fire"]':'fire'});
+  let score=0,streak=0,misses=0,running=true, verifierX=W/2, envs=[], shots=[], spawnCd=40, speed=1.0, firedLatch=0;
+  const setHud=()=>{$('#fd-s',host).textContent=score;$('#fd-k',host).textContent=streak;$('#fd-m',host).textContent=misses;};
+  function spawn(){ const genuine=Math.random()<0.5; envs.push({x:20+Math.random()*(W-60),y:-24,genuine, w:40,h:26, dead:false}); }
+  function end(win){ running=false; onClear&&onClear({score, msg:win?null:'3 got past you — hit RETRY.'}); }
+  function loop(){ if(!running){draw();return;}
+    if(input.left)verifierX-=3.2; if(input.right)verifierX+=3.2; verifierX=Math.max(24,Math.min(W-24,verifierX));
+    if((input.fire) && !firedLatch){ shots.push({x:verifierX,y:H-40}); firedLatch=1; SFX.blip(); }
+    if(!input.fire)firedLatch=0;
+    spawnCd--; if(spawnCd<=0){ spawn(); spawnCd=Math.max(22,52-score/40); }
+    speed=1.0+score/260;
+    envs.forEach(e=>e.y+=speed*1.1);
+    shots.forEach(s=>s.y-=6);
+    shots=shots.filter(s=>s.y>-10);
+    // shot hits envelope
+    for(const s of shots){ for(const e of envs){ if(!e.dead && Math.abs(s.x-e.x)<24 && Math.abs(s.y-(e.y+e.h/2))<20){
+      e.dead=true; s.y=-99;
+      if(!e.genuine){ score+=15; streak++; onScore&&onScore(15); SFX.good(); }
+      else { misses++; streak=0; SFX.bad(); } // zapped a genuine one = mistake
+    }}}
+    // envelopes landing
+    for(const e of envs){ if(!e.dead && e.y>H-46){ e.dead=true;
+      if(e.genuine){ score+=10; streak++; onScore&&onScore(10); SFX.good(); }
+      else { misses++; streak=0; SFX.bad(); } // forgery landed = mistake
+    }}
+    envs=envs.filter(e=>!e.dead && e.y<H+30);
+    setHud(); if(misses>=3){ end(false);} else if(score>=180){ end(true);} 
+    draw(); requestAnimationFrame(loop);
+  }
+  function draw(){ px(ctx,0,0,W,H,'#05050c');
+    for(let i=0;i<W;i+=16)px(ctx,i,0,1,H,'#0a0a16');
+    ptext(ctx,"VERIFY WITH ALICE'S PUBLIC KEY",26,18,'#37d8e6',7);
+    // envelopes
+    for(const e of envs){ const c=e.genuine?'#37f07a':'#ff4d9d';
+      px(ctx,e.x-20,e.y,40,26,'#242440'); px(ctx,e.x-20,e.y,40,26,'#242440');
+      ctx.strokeStyle=c; ctx.lineWidth=2; ctx.strokeRect(e.x-20,e.y,40,26);
+      // flap
+      ctx.beginPath();ctx.moveTo(e.x-20,e.y);ctx.lineTo(e.x,e.y+12);ctx.lineTo(e.x+20,e.y);ctx.strokeStyle=c;ctx.stroke();
+      ptext(ctx,e.genuine?'✓':'✗',e.x-5,e.y+20,c,10);
+    }
+    // shots
+    for(const s of shots){ px(ctx,s.x-2,s.y,4,10,'#ffd23f'); }
+    // verifier (scanner)
+    px(ctx,verifierX-18,H-38,36,20,'#37d8e6'); px(ctx,verifierX-10,H-44,20,8,'#36d8e6'); px(ctx,verifierX-3,H-52,6,10,'#ffd23f');
+    ptext(ctx,'PUBKEY',verifierX-22,H-6,'#a6a4c8',6);
+    if(!running){ px(ctx,0,H/2-28,W,58,'rgba(5,5,12,.86)'); const win=score>=180;
+      ptext(ctx,win?'CHANNEL SECURED':'BREACHED',W/2-(win?108:64),H/2-2,win?'#37f07a':'#ff5252',14);
+      ptext(ctx,win?'you verified with the public key':'forgeries got through',W/2-116,H/2+20,'#a6a4c8',8);}
+  }
+  loop();
+  return {stop(){running=false; input.destroy&&input.destroy(); detach&&detach();}};
+};
+
+/* ================= STAGE 6 — PRIME BREAKER (RSA trapdoor) ================= */
+GAMES.primeBreaker=(host,onScore,onClear)=>{
+  const PRIMES=[3,5,7,11,13,17,19,23];
+  const rounds=[];
+  // 3 crackable rounds, escalating, then 1 "impossible" to make the point
+  const pick=()=>PRIMES[Math.floor(Math.random()*PRIMES.length)];
+  for(let i=0;i<3;i++){ let p=pick(),q=pick(); while(q===p)q=pick(); rounds.push({p,q,n:p*q,hard:false,t:i===0?18:i===1?14:10}); }
+  rounds.push({p:104729,q:99991,n:104729*99991,hard:true,t:12}); // ~10-digit, infeasible by hand
+  let idx=0,score=0,running=true,timeLeft=0,timer=null,guess='';
+  host.innerHTML=`<div class="ghud"><span>ROUND <b id="pb-r">1</b>/4</span><span>SCORE <b id="pb-s">0</b></span><span>TIME <b id="pb-t">--</b></span></div>
+   <div class="panel" style="padding:18px;text-align:center;background:#05050c;border-color:#5b5b88">
+     <div class="pix" style="font-size:11px;color:#37d8e6">FACTOR THE PUBLIC NUMBER</div>
+     <div id="pb-n" class="pix" style="font-size:min(9vw,40px);color:#ffd23f;margin:16px 0">--</div>
+     <div id="pb-hint" class="mut" style="font-size:19px;min-height:24px">find two primes p × q that make it</div>
+     <div id="pb-in" class="pix" style="font-size:20px;color:#37f07a;margin:14px 0;min-height:28px">_</div>
+     <div id="pb-pad" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:340px;margin:0 auto"></div>
+     <div id="pb-fb" style="min-height:26px;margin-top:12px;font-size:20px"></div>
+   </div>`;
+  const nEl=$('#pb-n',host),inEl=$('#pb-in',host),fbEl=$('#pb-fb',host),hintEl=$('#pb-hint',host);
+  const pad=$('#pb-pad',host);
+  ['1','2','3','4','5','6','7','8','9','CLR','0','DEL','ENTER'].forEach(k=>{
+    const b=document.createElement('button'); b.className='btn ghost'; b.style.fontSize='12px'; b.style.padding='12px 0'; b.textContent=k;
+    if(k==='ENTER'){b.className='btn cyan'; b.style.gridColumn='span 2';}
+    b.onclick=()=>press(k); pad.appendChild(b);
+  });
+  function setHud(){ $('#pb-r',host).textContent=idx+1; $('#pb-s',host).textContent=score; $('#pb-t',host).textContent=timeLeft; }
+  function startRound(){ const r=rounds[idx]; guess=''; inEl.textContent='_'; fbEl.textContent='';
+    nEl.textContent=r.n.toLocaleString(); hintEl.textContent=r.hard?'this one uses two LARGE primes…':'find one prime factor (p or q)';
+    timeLeft=r.t; setHud(); clearInterval(timer);
+    timer=setInterval(()=>{ timeLeft--; setHud(); if(timeLeft<=0){ clearInterval(timer); onTimeout(); } },1000);
+  }
+  function press(k){ if(!running)return; SFX.blip();
+    if(k==='CLR')guess=''; else if(k==='DEL')guess=guess.slice(0,-1);
+    else if(k==='ENTER'){ submit(); return; }
+    else if(guess.length<8)guess+=k;
+    inEl.textContent=guess||'_';
+  }
+  function submit(){ const r=rounds[idx]; const g=parseInt(guess,10);
+    if(g===r.p||g===r.q){ clearInterval(timer); const pts=r.hard?200:60+timeLeft*4; score+=pts; onScore&&onScore(pts); SFX.coin();
+      fbEl.innerHTML=`<span style="color:#37f07a">CRACKED! ${r.p} × ${r.q}  +${pts}</span>`; setHud(); next(1200); }
+    else { SFX.bad(); fbEl.innerHTML='<span style="color:#ff5252">not a factor — try again</span>'; guess=''; inEl.textContent='_'; }
+  }
+  function onTimeout(){ const r=rounds[idx]; SFX.bad();
+    if(r.hard){ fbEl.innerHTML=`<span style="color:#37d8e6">Exactly. ${r.p.toLocaleString()} × ${r.q.toLocaleString()} — easy to multiply, impossible to factor in time. THAT is RSA.</span>`; }
+    else { fbEl.innerHTML=`<span style="color:#ffd23f">Time! It was ${r.p} × ${r.q}.</span>`; }
+    next(r.hard?2600:1500);
+  }
+  function next(delay){ setTimeout(()=>{ idx++; if(idx>=rounds.length){ finish(); } else startRound(); }, delay); }
+  function finish(){ running=false; clearInterval(timer);
+    nEl.textContent='RSA'; hintEl.innerHTML='<span style="color:#37f07a">Multiply = easy. Factor = trapdoor.</span>'; inEl.textContent='';
+    onClear&&onClear({score}); }
+  startRound();
+  return {stop(){running=false; clearInterval(timer);}};
+};
+
+/* ===== generic scored "picker" game (Dispatch, Software, Hardware) ===== */
+function pickerGame(host,cfg,onScore,onClear){
+  // cfg: {rounds:[{prompt, options:[{t,ok}], why}], target, hud:[labels], accent}
+  let idx=0,score=0,streak=0,best=0,answered=false;
+  host.innerHTML=`<div class="ghud"><span>${cfg.hudLeft||'ORDER'} <b id="pg-i">1</b>/${cfg.rounds.length}</span><span>SCORE <b id="pg-s">0</b></span><span>COMBO <b id="pg-c">x1</b></span></div>
+   <div class="panel" style="padding:16px;background:#0a0a16;border-color:#5b5b88">
+     <div class="pix" style="font-size:10px;color:#ffd23f;margin-bottom:6px">${cfg.tag||'INCOMING'}</div>
+     <div id="pg-prompt" style="font-size:23px;min-height:56px;color:#eceadb;line-height:1.35"></div>
+     <div id="pg-opts" class="choices" style="margin-top:14px"></div>
+     <div id="pg-fb" class="fb"></div>
+   </div>`;
+  const setHud=()=>{$('#pg-i',host).textContent=Math.min(idx+1,cfg.rounds.length);$('#pg-s',host).textContent=score;$('#pg-c',host).textContent='x'+(1+streak);};
+  function render(){ answered=false; const r=cfg.rounds[idx];
+    $('#pg-prompt',host).innerHTML=r.prompt;
+    const box=$('#pg-opts',host); box.innerHTML='';
+    r.options.forEach((o,i)=>{ const b=document.createElement('button'); b.className='optbtn'; b.innerHTML=o.t;
+      b.onclick=()=>choose(i,b); box.appendChild(b); });
+    $('#pg-fb',host).className='fb'; setHud();
+  }
+  function choose(i,btn){ if(answered)return; answered=true; const r=cfg.rounds[idx]; const ok=r.options[i].ok;
+    $$('#pg-opts .optbtn',host).forEach((b,j)=>{ b.disabled=true; if(r.options[j].ok)b.classList.add('right'); else if(j===i)b.classList.add('wrong'); });
+    const fb=$('#pg-fb',host); fb.classList.add('show', ok?'good':'bad');
+    if(ok){ const mult=1+streak; const pts=20*mult; score+=pts; streak++; best=Math.max(best,streak); onScore&&onScore(pts); SFX.good();
+      fb.innerHTML=`<div class="t">✓ CORRECT +${pts}</div>${r.why}`; }
+    else { streak=0; SFX.bad(); fb.innerHTML=`<div class="t">✗ WRONG</div>${r.why}`; }
+    setHud();
+    const nb=document.createElement('button'); nb.className='btn '+(cfg.accent||'cyan'); nb.style.marginTop='12px';
+    nb.textContent=idx+1>=cfg.rounds.length?'FINISH':'NEXT ORDER ►'; nb.onclick=()=>{ idx++; if(idx>=cfg.rounds.length){finish();} else render(); };
+    fb.appendChild(nb);
+  }
+  function finish(){ onClear&&onClear({score, msg:null}); 
+    $('#pg-prompt',host).innerHTML='<span style="color:#37f07a">All orders processed.</span>';
+    $('#pg-opts',host).innerHTML=''; }
+  render();
+  return {stop(){}};
+}
+
+/* ---- STAGE 3 — CRYPTO DISPATCH (Table 11-4) ---- */
+GAMES.dispatch=(host,onScore,onClear)=>pickerGame(host,{
+  tag:'MAIL ROOM ORDER', hudLeft:'ORDER', accent:'cyan',
+  rounds:[
+   {prompt:"<b>Bob → Alice</b>: send an encrypted message.",
+    options:[{t:"ALICE's PUBLIC key",ok:1},{t:"ALICE's PRIVATE key",ok:0},{t:"BOB's PUBLIC key",ok:0},{t:"BOB's PRIVATE key",ok:0}],
+    why:"Sending encrypted → use the RECIPIENT's key. Alice's public key locks it; only her private key opens it."},
+   {prompt:"<b>Alice</b> wants to READ the encrypted message Bob sent her.",
+    options:[{t:"ALICE's PRIVATE key",ok:1},{t:"ALICE's PUBLIC key",ok:0},{t:"BOB's PRIVATE key",ok:0}],
+    why:"An encrypted message is read with the recipient's PRIVATE key — Alice's private key."},
+   {prompt:"<b>Bob</b> wants to keep a readable COPY of the message he sent Alice.",
+    options:[{t:"Encrypt with BOB's PUBLIC, decrypt with BOB's PRIVATE",ok:1},{t:"Encrypt with ALICE's PRIVATE",ok:0},{t:"Encrypt with BOB's PRIVATE only",ok:0}],
+    why:"Only a private key decrypts. So Bob encrypts his copy with his OWN public key, then reads it with his OWN private key."},
+   {prompt:"<b>Bob</b> receives an encrypted REPLY from Alice.",
+    options:[{t:"BOB's PRIVATE key",ok:1},{t:"BOB's PUBLIC key",ok:0},{t:"ALICE's PUBLIC key",ok:0}],
+    why:"Received messages are decrypted with the recipient's PRIVATE key — Bob's private key."},
+   {prompt:"<b>Bob</b> wants <b>Susan</b> to be able to read Alice's reply.",
+    options:[{t:"SUSAN's PUBLIC key",ok:1},{t:"BOB's PUBLIC key",ok:0},{t:"ALICE's PUBLIC key",ok:0}],
+    why:"Encrypt it with SUSAN's public key so she can decrypt with her own private key."},
+   {prompt:"<b>Bob</b> wants to SIGN a message to Alice (digital signature).",
+    options:[{t:"BOB's PRIVATE key (encrypts the hash)",ok:1},{t:"BOB's PUBLIC key",ok:0},{t:"ALICE's PUBLIC key",ok:0}],
+    why:"To sign, Bob encrypts the hash with his OWN PRIVATE key. Only he could have done it."},
+   {prompt:"<b>Alice</b> wants to VERIFY Bob's digital signature.",
+    options:[{t:"BOB's PUBLIC key",ok:1},{t:"BOB's PRIVATE key",ok:0},{t:"ALICE's PRIVATE key",ok:0}],
+    why:"Verify with the sender's PUBLIC key — Bob's keys work in both directions, so his public key decrypts the hash he signed."},
+  ]},onScore,onClear);
+
+/* ---- STAGE 7 — SOFTWARE LOADOUT ---- */
+GAMES.software=(host,onScore,onClear)=>pickerGame(host,{
+  tag:'PICK THE TOOL', hudLeft:'JOB', accent:'amber',
+  rounds:[
+   {prompt:"You need to encrypt files AND emails on Windows using a widely-used public-key system.",
+    options:[{t:"PGP",ok:1},{t:"BitLocker",ok:0},{t:"TPM",ok:0}],
+    why:"PGP (Pretty Good Privacy) is a widely-used asymmetric system for files and e-mail on Windows."},
+   {prompt:"Same idea as PGP, but it must run on Windows, UNIX AND Linux.",
+    options:[{t:"GPG",ok:1},{t:"EFS",ok:0},{t:"PGP",ok:0}],
+    why:"GPG (GNU Privacy Guard) runs on Windows, UNIX and Linux. Both PGP and GPG use asymmetric + symmetric crypto."},
+   {prompt:"You want encryption built into Windows' NTFS, transparent to the user via Advanced Attributes.",
+    options:[{t:"EFS (Encrypting File System)",ok:1},{t:"GPG",ok:0},{t:"BitLocker",ok:0}],
+    why:"EFS is tightly integrated with NTFS; encryption/decryption is transparent to the user."},
+   {prompt:"You must protect ALL data on an entire hard drive at once.",
+    options:[{t:"BitLocker (whole-disk)",ok:1},{t:"EFS",ok:0},{t:"PGP",ok:0}],
+    why:"Whole-disk encryption protects all data on a drive — BitLocker is the example."},
+   {prompt:"True or false: PGP and GPG use ONLY asymmetric cryptography.",
+    options:[{t:"FALSE — they use asymmetric AND symmetric",ok:1},{t:"TRUE — asymmetric only",ok:0}],
+    why:"Both PGP and GPG combine asymmetric and symmetric cryptography."},
+  ]},onScore,onClear);
+
+/* ---- STAGE 8 — HARDWARE VAULT ---- */
+GAMES.hardware=(host,onScore,onClear)=>pickerGame(host,{
+  tag:'MATCH THE HARDWARE', hudLeft:'UNIT', accent:'mag',
+  rounds:[
+   {prompt:"A chip on the MOTHERBOARD, with a true random number generator, that blocks boot if files/data were altered.",
+    options:[{t:"TPM — Trusted Platform Module",ok:1},{t:"HSM",ok:0},{t:"USB token",ok:0},{t:"BitLocker",ok:0}],
+    why:"TPM: motherboard chip, true RNG, all in hardware, stops boot if data was altered, prompts for a password if the drive moves to a new PC."},
+   {prompt:"A secure crypto PROCESSOR with onboard key generation + storage that can serve MANY devices over a LAN.",
+    options:[{t:"HSM — Hardware Security Module",ok:1},{t:"TPM",ok:0},{t:"EFS",ok:0}],
+    why:"HSM: secure crypto processor, onboard key gen/storage, accelerates symmetric AND asymmetric encryption, serves multiple devices over a LAN."},
+   {prompt:"A flash drive that won't mount until you enter the password, auto-encrypts everything, and can be remotely disabled if stolen.",
+    options:[{t:"Encrypted USB device",ok:1},{t:"TPM",ok:0},{t:"HSM",ok:0}],
+    why:"Hardware-encrypted USB drives: password-gated, auto-encrypt all data, tamper-resistant, remotely trackable/disable-able."},
+   {prompt:"A drive that authenticates at power-up and, on failure, can DELETE its keys so all data is permanently unreadable.",
+    options:[{t:"Self-encrypting hard drive (SED)",ok:1},{t:"HSM",ok:0},{t:"PGP",ok:0}],
+    why:"Self-encrypting HDDs authenticate at power-up; on failed auth they can deny access or wipe the keys, making data permanently unreadable."},
+   {prompt:"Why move cryptography into hardware at all?",
+    options:[{t:"Software crypto can be attacked via its vulnerabilities; hardware gives higher security",ok:1},{t:"Hardware is cheaper",ok:0},{t:"Hardware needs no keys",ok:0}],
+    why:"Software encryption can be attacked by exploiting its vulnerabilities, so embedding crypto in hardware provides a higher degree of security."},
+  ]},onScore,onClear);
+
+/* ================= STAGE 2 — LOCK & KEY LAB (interactive) ================= */
+GAMES.pairLab=(host,onScore,onClear)=>{
+  let solvedSecret=false, solvedSig=false, scored=0;
+  host.innerHTML=`<div class="panel" style="padding:18px;background:#0a0a16;border-color:#5b5b88">
+    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;justify-content:center">
+      <div id="lk-box" style="text-align:center">
+        <svg id="lk-svg" width="150" height="170" viewBox="0 0 30 34" shape-rendering="crispEdges"></svg>
+        <div id="lk-state" class="pix" style="font-size:10px;color:#a6a4c8;margin-top:8px">MESSAGE FOR ALICE</div>
+      </div>
+      <div style="flex:1;min-width:240px">
+        <div class="pix" style="font-size:10px;color:#37d8e6;margin-bottom:10px">TRY A KEY</div>
+        <div id="lk-btns" class="choices"></div>
+      </div>
+    </div>
+    <div id="lk-fb" class="fb"></div>
+    <div id="lk-goal" class="mut" style="font-size:20px;margin-top:14px">GOALS: ① lock a secret only Alice can read ② make a signature only Bob could create</div>
+  </div>`;
+  let locked=false, lockedWith=null; // 'pub'/'priv'
+  const draw=()=>{ const s=$('#lk-svg',host); const shackle=locked?'':'M9 12 V8 a6 6 0 0 1 12 0 V12';
+    const bodyC=locked?(lockedWith==='pub'?'#37f07a':'#ffd23f'):'#5b5b88';
+    s.innerHTML=`
+      <path d="M9 12 V8 a6 6 0 0 1 12 0 V12" fill="none" stroke="${locked?bodyC:'#5b5b88'}" stroke-width="2.4" ${locked?'':'transform="translate(0,-3)"'}/>
+      <rect x="6" y="12" width="18" height="16" fill="${bodyC}"/>
+      <rect x="6" y="12" width="18" height="16" fill="none" stroke="#0a0a16" stroke-width="0.6"/>
+      <rect x="14" y="17" width="2" height="6" fill="#0a0a16"/><rect x="13" y="17" width="4" height="4" fill="#0a0a16"/>
+      ${locked?'':'<rect x="12" y="30" width="6" height="3" fill="#ff4d9d"/>'}
+    `;
+  };
+  draw();
+  const opts=[
+    ['Lock with ALICE\'s PUBLIC key','lock','pub'],
+    ['Unlock with ALICE\'s PRIVATE key','unlock','priv'],
+    ['Lock with BOB\'s PRIVATE key (sign)','sign','bpriv'],
+    ['Verify with BOB\'s PUBLIC key','verify','bpub'],
+  ];
+  const box=$('#lk-btns',host);
+  opts.forEach(([label,act,key])=>{ const b=document.createElement('button'); b.className='optbtn'; b.innerHTML=label;
+    b.onclick=()=>action(act,key,b); box.appendChild(b); });
+  function fb(ok,html){ const f=$('#lk-fb',host); f.className='fb show '+(ok?'good':'bad'); f.innerHTML=html; }
+  function action(act,key){ SFX.blip();
+    if(act==='lock'){ locked=true; lockedWith='pub'; draw(); $('#lk-state',host).textContent='LOCKED (public)';
+      fb(true,'<div class="t">✓ SEALED</div>Locked with Alice\'s PUBLIC key. Now only her PRIVATE key can open it. Try unlocking →'); }
+    else if(act==='unlock'){ if(locked&&lockedWith==='pub'){ locked=false; draw(); $('#lk-state',host).textContent='ALICE READS IT ✓';
+        if(!solvedSecret){solvedSecret=true; scored+=60; onScore&&onScore(60); SFX.coin();}
+        fb(true,'<div class="t">✓ CONFIDENTIALITY</div>Alice\'s PRIVATE key opened what her PUBLIC key locked. That is a secret only she can read. GOAL ① done.'); check(); }
+      else { SFX.bad(); fb(false,'<div class="t">✗ NOTHING TO OPEN</div>Lock a message with Alice\'s PUBLIC key first, then open with her PRIVATE key.'); } }
+    else if(act==='sign'){ locked=true; lockedWith='priv'; draw(); $('#lk-state',host).textContent='SIGNED (Bob private)';
+      fb(true,'<div class="t">✓ SIGNED</div>Bob locked the hash with his OWN PRIVATE key. Anyone can now verify it with his PUBLIC key →'); }
+    else if(act==='verify'){ if(locked&&lockedWith==='priv'){ locked=false; draw(); $('#lk-state',host).textContent='VERIFIED — IT\'S BOB ✓';
+        if(!solvedSig){solvedSig=true; scored+=60; onScore&&onScore(60); SFX.coin();}
+        fb(true,'<div class="t">✓ SIGNATURE VALID</div>Bob\'s PUBLIC key opened what his PRIVATE key sealed — proof only Bob could have made it (authentication + nonrepudiation). GOAL ② done.'); check(); }
+      else { SFX.bad(); fb(false,'<div class="t">✗ NO SIGNATURE YET</div>Sign first with Bob\'s PRIVATE key, then verify with his PUBLIC key.'); } }
+  }
+  function check(){ if(solvedSecret&&solvedSig){ onClear&&onClear({score:scored}); } }
+  return {stop(){}};
+};
+
+/* ================= STAGE 5 — SHIELD WALL (interactive) ================= */
+GAMES.shields=(host,onScore,onClear)=>{
+  const S=[
+   ['C','Confidentiality','Encrypt with the recipient\'s public key — only they can read it.','#37f07a'],
+   ['I','Integrity','A signed hash changes if the message is altered, exposing tampering.','#37d8e6'],
+   ['A','Availability','Protected, trustworthy crypto keeps systems and data usable by the right people.','#5b8cff'],
+   ['Au','Authenticity','A valid signature proves the message genuinely came from its claimed sender.','#ffd23f'],
+   ['Nr','Nonrepudiation','Only the private-key holder could sign — they cannot deny sending it.','#ff4d9d'],
+  ];
+  let lit=new Set(), scored=0;
+  host.innerHTML=`<div class="panel" style="padding:18px;background:#0a0a16;border-color:#5b5b88">
+   <div class="pix" style="font-size:10px;color:#ffd23f;text-align:center;margin-bottom:14px">POWER UP ALL FIVE — TABLE 11-5</div>
+   <div id="sw-row" style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px"></div>
+   <div id="sw-fb" class="fb" style="margin-top:14px"></div>
+   <div id="sw-bar" class="pix" style="font-size:10px;color:#a6a4c8;text-align:center;margin-top:14px">0 / 5 POWERED</div>
+  </div>`;
+  const row=$('#sw-row',host);
+  S.forEach((s,i)=>{ const d=document.createElement('button'); d.className='optbtn'; d.style.textAlign='center'; d.style.padding='14px 6px';
+    d.innerHTML=`<svg width="42" height="46" viewBox="0 0 24 26" shape-rendering="crispEdges" style="margin:0 auto"><path d="M12 1 L22 4 L22 13 Q22 21 12 25 Q2 21 2 13 L2 4 Z" fill="#242440" stroke="${s[3]}" stroke-width="1.4"/><text x="12" y="16" text-anchor="middle" font-family="'Press Start 2P'" font-size="6" fill="${s[3]}">${s[0]}</text></svg><div style="font-size:15px;margin-top:6px;color:#a6a4c8">${s[1]}</div>`;
+    d.onclick=()=>lightUp(i,d,s); row.appendChild(d);
+  });
+  function lightUp(i,d,s){ SFX.blip(); d.querySelector('path').setAttribute('fill',s[3]); d.querySelector('path').setAttribute('stroke','#fff');
+    d.querySelector('text').setAttribute('fill','#05050c'); d.style.borderColor=s[3];
+    const f=$('#sw-fb',host); f.className='fb show good'; f.innerHTML=`<div class="t" style="color:${s[3]}">${s[1].toUpperCase()} · YES</div>${s[2]}`;
+    if(!lit.has(i)){ lit.add(i); scored+=24; onScore&&onScore(24); SFX.good(); }
+    $('#sw-bar',host).textContent=`${lit.size} / 5 POWERED`;
+    if(lit.size===5){ $('#sw-bar',host).innerHTML='<span style="color:#37f07a">ALL FIVE — asymmetric crypto scores YES across the board.</span>'; onClear&&onClear({score:scored}); }
+  }
+  return {stop(){}};
+};
+
+/* ================= APP WIRING ================= */
+const state={ score:0, cleared:new Set(), stageScore:{}, view:'boot' };
+const view=$('#view');
+
+/* boot */
+function startGame(){ $('#boot').style.display='none'; $('#hud').style.display='flex'; showSelect(); }
+$('#boot').addEventListener('click',startGame);
+addEventListener('keydown',e=>{ if(state.view==='boot'&&(e.key===' '||e.key==='Enter')){e.preventDefault();startGame();} });
+$('#homeBtn').onclick=()=>{ stopActive(); showSelect(); };
+$('#sound').onclick=()=>{ const on=SFX.toggle(); const b=$('#sound'); b.classList.toggle('on',on); b.textContent=on?'♪ ON':'♪ OFF'; if(on)SFX.coin(); };
+
+function syncHud(){ $('#hudScore').textContent=state.score; $('#hudClear').textContent=state.cleared.size; }
+
+/* stage select */
+function showSelect(){ stopActive(); state.view='select'; $('#hudTitle').textContent='STAGE SELECT';
+  syncHud();
+  view.innerHTML=`<div class="selhdr"><h2 style="color:#37f07a">SELECT YOUR STAGE</h2>
+    <p>Eight stages of asymmetric cryptography. Clear the games, read the field notes, own the exam.</p></div>
+    <div class="stagegrid" id="grid"></div>
+    ${state.cleared.size===STAGES.length?'<div class="clearbanner show" style="margin-top:26px"><div class="big">★ ALL STAGES CLEAR ★</div><div class="sc">TOTAL SCORE '+state.score+'</div><div class="mut" style="font-size:20px;margin-top:12px">You can now define asymmetric crypto, use the right keys, sign & verify, and name RSA/ECC/quantum/lattice + TPM/HSM. GG.</div></div>':''}`;
+  const g=$('#grid');
+  STAGES.forEach((s,i)=>{ const t=document.createElement('button'); t.className='stagetile'+(state.cleared.has(s.id)?' clear':'');
+    t.innerHTML=`<div class="kind ${s.kind}">${s.kind==='game'?'▶ GAME':'✦ PLAY'}</div>
+      <div class="no">STAGE ${String(i+1).padStart(2,'0')}</div>
+      <span class="ic">${s.icon}</span>
+      <div class="nm">${esc(s.name)}</div>
+      <div class="tag">${esc(s.tag)}</div>`;
+    t.onclick=()=>{ SFX.coin(); showStage(i); }; g.appendChild(t);
+  });
+}
+
+/* stage view */
+function showStage(i){ stopActive(); state.view='stage'; const s=STAGES[i];
+  $('#hudTitle').textContent=`STAGE ${i+1} · ${s.name}`;
+  view.innerHTML=`<div class="stage-wrap">
+    <div class="stage-head"><div class="no">STAGE ${String(i+1).padStart(2,'0')} — ${s.kind==='game'?'ARCADE GAME':'INTERACTIVE'}</div>
+      <h2>${esc(s.name)}</h2><p>${s.brief}</p></div>
+
+    <div class="sect"><div class="sect-lbl">FIELD NOTES</div>
+      <div class="notes">${s.notes.map(n=>`<div class="row"><div class="k">${esc(n[0])}</div><div class="v">${n[1]}</div></div>`).join('')}</div></div>
+
+    <div class="exam"><div class="h">★ EXAM SAVE POINT</div><ul>${s.exam.map(e=>`<li>${e}</li>`).join('')}</ul></div>
+
+    <div class="sect"><div class="sect-lbl">${s.kind==='game'?'PLAY THE STAGE':'TRY IT'}</div>
+      <div class="gameframe"><div class="marquee blink">${s.kind==='game'?'◄ CLEAR THE STAGE TO CONTINUE ►':'◄ COMPLETE THE GOALS ►'}</div>
+        <div id="gameHost"></div></div>
+      <div class="clearbanner" id="clearBanner"></div>
+    </div>
+
+    <div class="sect" id="checkSect"><div class="sect-lbl">KNOWLEDGE CHECK</div>
+      <div id="checks"></div></div>
+
+    <div class="pager">
+      <button class="btn ghost" id="prevBtn">${i>0?'◄ STAGE '+i:'◄ MAP'}</button>
+      <button class="btn ghost" id="retryBtn">↺ RETRY GAME</button>
+      <button class="btn" id="nextBtn">${i<STAGES.length-1?'STAGE '+(i+2)+' ►':'FINISH ★'}</button>
+    </div>
+  </div>`;
+  syncHud();
+  // knowledge checks
+  renderChecks($('#checks'),s);
+  // mount game
+  mountGame(i);
+  // pager
+  $('#prevBtn').onclick=()=>{ stopActive(); i>0?showStage(i-1):showSelect(); };
+  $('#nextBtn').onclick=()=>{ stopActive(); i<STAGES.length-1?showStage(i+1):showSelect(); };
+  $('#retryBtn').onclick=()=>{ SFX.blip(); mountGame(i); $('#clearBanner').className='clearbanner'; };
+  window.scrollTo({top:0,behavior:REDUCED?'auto':'smooth'});
+}
+
+function mountGame(i){ const s=STAGES[i]; const host=$('#gameHost'); host.innerHTML=''; stopActive();
+  const onScore=(pts)=>{ state.score+=pts; syncHud(); };
+  const onClear=(res)=>{ // res:{score,msg}
+    const prev=state.stageScore[s.id]||0; state.stageScore[s.id]=Math.max(prev,res.score||0);
+    if(!res.msg){ state.cleared.add(s.id); syncHud();
+      const b=$('#clearBanner'); b.className='clearbanner show';
+      b.innerHTML=`<div class="big">STAGE CLEAR!</div><div class="sc">STAGE SCORE ${res.score||0}</div>
+        <div class="mut" style="font-size:20px;margin-top:10px">Nice. The field notes above are your exam gold — then jump to the next stage.</div>`;
+      SFX.coin(); }
+  };
+  const fn=GAMES[s.mount]; if(fn){ try{ activeGame=fn(host,onScore,onClear); }catch(e){ host.innerHTML='<p class="bad">Game failed to load: '+esc(e.message)+'</p>'; console.error(e);} }
+}
+
+function renderChecks(root,s){ root.innerHTML='';
+  s.checks.forEach((c,qi)=>{ const wrap=document.createElement('div'); wrap.className='panel'; wrap.style.padding='14px 16px'; wrap.style.marginBottom='12px'; wrap.style.background='#141426';
+    wrap.innerHTML=`<div style="font-size:22px;margin-bottom:10px;color:#eceadb">${qi+1}. ${esc(c.q)}</div><div class="choices"></div><div class="fb"></div>`;
+    const box=wrap.querySelector('.choices'), fb=wrap.querySelector('.fb'); let done=false;
+    c.o.forEach((o,oi)=>{ const b=document.createElement('button'); b.className='optbtn'; b.textContent=o;
+      b.onclick=()=>{ if(done)return; done=true; const ok=oi===c.a;
+        $$('.optbtn',box).forEach((x,j)=>{ x.disabled=true; if(j===c.a)x.classList.add('right'); else if(j===oi)x.classList.add('wrong'); });
+        fb.className='fb show '+(ok?'good':'bad'); fb.innerHTML=`<div class="t">${ok?'✓ CORRECT':'✗ NOT QUITE'}</div>${esc(c.why)}`;
+        if(ok){ state.score+=10; syncHud(); SFX.good(); } else SFX.bad();
+      }; box.appendChild(b);
+    });
+    root.appendChild(wrap);
+  });
+}
+
+/* keyboard nav between stages */
+addEventListener('keydown',e=>{ if(state.view!=='stage')return; if(e.target.matches('input,textarea'))return; });
+
+/* boot ready */
+state.view='boot';
+</script>
+</body>
+</html>
